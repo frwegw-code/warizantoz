@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>わり算トレーニング</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0078d4">
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    background: #f5f5f5;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+  }
+  .screen {
+    display: none;
+    background: #fff;
+    padding: 24px;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    width: 90%;
+    max-width: 480px;
+  }
+  .active { display: block; }
+  h1, h2 { text-align: center; }
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    margin: 10px 0;
+    font-size: 1.3rem;
+    border: none;
+    border-radius: 10px;
+    background: #0078d4;
+    color: #fff;
+    cursor: pointer;
+  }
+  .btn:active { transform: scale(0.97); }
+  .problem {
+    text-align: center;
+    font-size: 2rem;
+    margin: 20px 0;
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .choice-btn {
+    padding: 16px;
+    font-size: 1.4rem;
+    border: none;
+    border-radius: 10px;
+    background: #e0e7ff;
+    cursor: pointer;
+  }
+  .choice-btn:active { transform: scale(0.97); }
+  .correct { background: #c8f7c5 !important; }
+  .correct::after { content: " 〇"; color: #0a8a0a; }
+  .wrong { background: #f7c5c5 !important; }
+  .wrong::after { content: " ×"; color: #d40000; }
+  .message {
+    text-align: center;
+    font-size: 1.3rem;
+    margin-top: 12px;
+    min-height: 1.5em;
+  }
+  .ok { color: #0a8a0a; }
+  .ng { color: #d40000; }
+</style>
+</head>
+<body>
+
+<div id="titleScreen" class="screen active">
+  <h1>わり算トレーニング</h1>
+  <button class="btn" id="btnEasy">簡単（答え1〜9）</button>
+  <button class="btn" id="btnNormal">普通（割られる数200まで）</button>
+  <button class="btn" id="btnHard">難しい（答え1〜50）</button>
+</div>
+
+<div id="gameScreen" class="screen">
+  <h2 id="questionCount">1 / 10</h2>
+  <div class="problem" id="problemText">-- ÷ -- = ?</div>
+  <div class="choices" id="choicesArea"></div>
+  <div class="message" id="message"></div>
+</div>
+
+<div id="resultScreen" class="screen">
+  <h1>けっか</h1>
+  <h2 id="resultText">0 / 10</h2>
+  <h2 id="resultTime">0秒</h2>
+  <button class="btn" id="btnRetry">もう一回</button>
+  <button class="btn" id="btnTitle">タイトルにもどる</button>
+</div>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js');
+  }
+
+  let mode = "easy";
+  let questionIndex = 0;
+  let correctCount = 0;
+  let startTime = 0;
+  let correctAnswer = 0;
+  let answered = false;
+  let normalEasySet = new Set();
+
+  function pickNormalEasySet() {
+    const set = new Set();
+    while (set.size < 2) {
+      set.add(Math.floor(Math.random() * 5) + 1);
+    }
+    return set;
+  }
+
+  function showScreen(id) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+  }
+
+  function startGame(selectedMode) {
+    mode = selectedMode;
+    questionIndex = 0;
+    correctCount = 0;
+    startTime = Date.now();
+    normalEasySet = pickNormalEasySet();
+    showScreen("gameScreen");
+    nextQuestion();
+  }
+
+  function nextQuestion() {
+    questionIndex++;
+    if (questionIndex > 10) { endGame(); return; }
+    answered = false;
+    document.getElementById("questionCount").textContent = questionIndex + " / 10";
+    document.getElementById("message").textContent = "";
+
+    let answer, divisor, dividend;
+
+    if (mode === "easy") {
+      answer = Math.floor(Math.random() * 9) + 1;
+      divisor = Math.floor(Math.random() * 9) + 1;
+      dividend = answer * divisor;
+    } else if (mode === "normal") {
+      divisor = Math.floor(Math.random() * 8) + 2;
+      if (normalEasySet.has(questionIndex)) {
+        answer = Math.floor(Math.random() * 9) + 1;
+        dividend = answer * divisor;
+      } else {
+        answer = Math.floor(Math.random() * 91) + 10;
+        dividend = answer * divisor;
+        if (dividend > 200) {
+          answer = Math.floor(200 / divisor);
+          if (answer < 10) answer = 10;
+          dividend = answer * divisor;
+        }
+      }
+    } else {
+      answer = Math.floor(Math.random() * 50) + 1;
+      divisor = Math.floor(Math.random() * 9) + 1;
+      dividend = answer * divisor;
+    }
+
+    correctAnswer = answer;
+    document.getElementById("problemText").textContent = dividend + " ÷ " + divisor + " = ?";
+
+    const choices = generateChoices(answer);
+    const area = document.getElementById("choicesArea");
+    area.innerHTML = "";
+    choices.forEach(c => {
+      const btn = document.createElement("button");
+      btn.className = "choice-btn";
+      btn.textContent = c;
+      btn.addEventListener("click", () => checkAnswer(btn, c));
+      area.appendChild(btn);
+    });
+  }
+
+  function generateChoices(correct) {
+    const set = new Set([correct]);
+    while (set.size < 4) {
+      let offset = Math.floor(Math.random() * 5) + 1;
+      if (Math.random() < 0.5) offset = -offset;
+      const v = correct + offset;
+      if (v > 0) set.add(v);
+    }
+    return [...set].sort(() => Math.random() - 0.5);
+  }
+
+  function checkAnswer(btn, selected) {
+    if (answered) return;
+    answered = true;
+    const allBtns = document.querySelectorAll(".choice-btn");
+    allBtns.forEach(b => b.disabled = true);
+    if (selected === correctAnswer) {
+      btn.classList.add("correct");
+      document.getElementById("message").innerHTML = '<span class="ok">せいかい！</span>';
+      correctCount++;
+    } else {
+      btn.classList.add("wrong");
+      allBtns.forEach(b => {
+        if (parseInt(b.textContent) === correctAnswer) b.classList.add("correct");
+      });
+      document.getElementById("message").innerHTML =
+        '<span class="ng">ざんねん… こたえは ' + correctAnswer + ' でした</span>';
+    }
+    setTimeout(nextQuestion, 1500);
+  }
+
+  function endGame() {
+    const elapsed = Math.round((Date.now() - startTime) / 1000);
+    document.getElementById("resultText").textContent = correctCount + " / 10 せいかい";
+    document.getElementById("resultTime").textContent = elapsed + " 秒";
+    showScreen("resultScreen");
+  }
+
+  document.getElementById("btnEasy").addEventListener("click", () => startGame("easy"));
+  document.getElementById("btnNormal").addEventListener("click", () => startGame("normal"));
+  document.getElementById("btnHard").addEventListener("click", () => startGame("hard"));
+  document.getElementById("btnRetry").addEventListener("click", () => startGame(mode));
+  document.getElementById("btnTitle").addEventListener("click", () => showScreen("titleScreen"));
+</script>
+</body>
+</html>

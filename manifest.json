@@ -1,0 +1,8 @@
+{
+  "name": "わり算トレーニング",
+  "short_name": "わり算",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f5f5f5",
+  "theme_color": "#0078d4"
+}
